@@ -146,37 +146,44 @@ export async function downloadCli(range: string): Promise<void> {
   const isPrBuild = range.toLowerCase().startsWith('pr#');
   const auth = isPrBuild && process.env.GITHUB_TOKEN ? `Bearer ${process.env.GITHUB_TOKEN}` : undefined;
 
-  const downloaded = await tc.downloadTool(downloads[platform], undefined, auth);
-  core.debug(`successfully downloaded ${downloads[platform]} to ${downloaded}`);
-
-  await io.mkdirP(destination);
-  core.debug(`Successfully created ${destination}`);
-
-  // PR builds are zip files containing tarballs, extract to get the tarball
-  let fileToExtract = downloaded;
+  let extractedPath: string = '';
   let zipExtractDir: string | undefined;
-  if (isPrBuild) {
-    zipExtractDir = path.join(destination, 'zip-extract');
-    await io.mkdirP(zipExtractDir);
-    await tc.extractZip(downloaded, zipExtractDir);
-    core.debug(`Extracted PR artifact zip to ${zipExtractDir}`);
-
-    const files = fs.readdirSync(zipExtractDir).filter(f => f.startsWith('pulumi-') && f.endsWith('.tar.gz'));
-    if (files.length === 0) {
-      throw new Error(`Could not find tarball in PR artifact zip at ${zipExtractDir}`);
-    }
-    fileToExtract = path.join(zipExtractDir, files[0]);
-    core.debug(`Found tarball in PR artifact: ${fileToExtract}`);
+  if (!isDynamicVersion(range)) {
+    extractedPath = tc.find('pulumi', version);
   }
-
-  // Extract the pulumi CLI to destination
-  let extractedPath: string;
-  if (isPrBuild || platform === 'linux-x64' || platform === 'linux-arm64' || platform === 'darwin-x64' || platform === 'darwin-arm64') {
-    extractedPath = await tc.extractTar(fileToExtract, destination);
+  if (extractedPath !== '') {
+    core.info(`Using cached download`);
   } else {
-    extractedPath = await tc.extractZip(fileToExtract, destination);
+    const downloaded = await tc.downloadTool(downloads[platform], undefined, auth);
+    core.debug(`successfully downloaded ${downloads[platform]} to ${downloaded}`);
+
+    await io.mkdirP(destination);
+    core.debug(`Successfully created ${destination}`);
+
+    // PR builds are zip files containing tarballs, extract to get the tarball
+    let fileToExtract = downloaded;
+    if (isPrBuild) {
+      zipExtractDir = path.join(destination, 'zip-extract');
+      await io.mkdirP(zipExtractDir);
+      await tc.extractZip(downloaded, zipExtractDir);
+      core.debug(`Extracted PR artifact zip to ${zipExtractDir}`);
+
+      const files = fs.readdirSync(zipExtractDir).filter(f => f.startsWith('pulumi-') && f.endsWith('.tar.gz'));
+      if (files.length === 0) {
+        throw new Error(`Could not find tarball in PR artifact zip at ${zipExtractDir}`);
+      }
+      fileToExtract = path.join(zipExtractDir, files[0]);
+      core.debug(`Found tarball in PR artifact: ${fileToExtract}`);
+    }
+
+    // Extract the pulumi CLI to destination
+    if (isPrBuild || platform === 'linux-x64' || platform === 'linux-arm64' || platform === 'darwin-x64' || platform === 'darwin-arm64') {
+      extractedPath = await tc.extractTar(fileToExtract, destination);
+    } else {
+      extractedPath = await tc.extractZip(fileToExtract, destination);
+    }
+    core.debug(`Successfully extracted to ${extractedPath}`);
   }
-  core.debug(`Successfully extracted to ${extractedPath}`);
 
   // Windows zip files have a different structure: pulumi/bin instead of pulumi
   const isWindowsPlatform = platform.startsWith('windows');
