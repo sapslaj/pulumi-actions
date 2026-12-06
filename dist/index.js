@@ -296511,12 +296511,12 @@ function io_cp(source_1, dest_1) {
  */
 function mv(source_1, dest_1) {
     return io_awaiter(this, arguments, void 0, function* (source, dest, options = {}) {
-        if (yield exists(dest)) {
+        if (yield ioUtil.exists(dest)) {
             let destExists = true;
-            if (yield isDirectory(dest)) {
+            if (yield ioUtil.isDirectory(dest)) {
                 // If dest is directory copy src into dest
-                dest = external_path_.join(dest, external_path_.basename(source));
-                destExists = yield exists(dest);
+                dest = path.join(dest, path.basename(source));
+                destExists = yield ioUtil.exists(dest);
             }
             if (destExists) {
                 if (options.force == null || options.force) {
@@ -296527,8 +296527,8 @@ function mv(source_1, dest_1) {
                 }
             }
         }
-        yield mkdirP(external_path_.dirname(dest));
-        yield rename(source, dest);
+        yield mkdirP(path.dirname(dest));
+        yield ioUtil.rename(source, dest);
     });
 }
 /**
@@ -309741,13 +309741,13 @@ async function downloadCli(range) {
         core_debug(`Successfully extracted to ${extractedPath}`);
     }
     // Windows zip files have a different structure: pulumi/bin instead of pulumi
-    const isWindowsPlatform = platform.startsWith('windows');
-    const oldPath = isWindowsPlatform
-        ? external_path_.join(destination, 'pulumi', 'bin')
-        : external_path_.join(destination, 'pulumi');
-    const newPath = external_path_.join(destination, 'bin');
-    await mv(oldPath, newPath);
-    core_debug(`Successfully renamed ${oldPath} to ${newPath}`);
+    // const isWindowsPlatform = platform.startsWith('windows');
+    // const oldPath = isWindowsPlatform
+    //   ? path.join(destination, 'pulumi', 'bin')
+    //   : path.join(destination, 'pulumi');
+    // const newPath = path.join(destination, 'bin');
+    // await io.mv(oldPath, newPath);
+    // core.debug(`Successfully renamed ${oldPath} to ${newPath}`);
     await rmRF(external_path_.join(destination, 'pulumi'))
         .catch()
         .then(() => {
