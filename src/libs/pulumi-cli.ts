@@ -153,6 +153,7 @@ export async function downloadCli(range: string): Promise<void> {
   }
   if (extractedPath !== '') {
     core.info(`Using cached download`);
+    await io.cp(extractedPath, destination);
   } else {
     const downloaded = await tc.downloadTool(downloads[platform], undefined, auth);
     core.debug(`successfully downloaded ${downloads[platform]} to ${downloaded}`);
@@ -186,13 +187,13 @@ export async function downloadCli(range: string): Promise<void> {
   }
 
   // Windows zip files have a different structure: pulumi/bin instead of pulumi
-  // const isWindowsPlatform = platform.startsWith('windows');
-  // const oldPath = isWindowsPlatform
-  //   ? path.join(destination, 'pulumi', 'bin')
-  //   : path.join(destination, 'pulumi');
-  // const newPath = path.join(destination, 'bin');
-  // await io.mv(oldPath, newPath);
-  // core.debug(`Successfully renamed ${oldPath} to ${newPath}`);
+  const isWindowsPlatform = platform.startsWith('windows');
+  const oldPath = isWindowsPlatform
+    ? path.join(destination, 'pulumi', 'bin')
+    : path.join(destination, 'pulumi');
+  const newPath = path.join(destination, 'bin');
+  await io.mv(oldPath, newPath);
+  core.debug(`Successfully renamed ${oldPath} to ${newPath}`);
 
   await io
     .rmRF(path.join(destination, 'pulumi'))
