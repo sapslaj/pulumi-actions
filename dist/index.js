@@ -296511,12 +296511,12 @@ function io_cp(source_1, dest_1) {
  */
 function mv(source_1, dest_1) {
     return io_awaiter(this, arguments, void 0, function* (source, dest, options = {}) {
-        if (yield ioUtil.exists(dest)) {
+        if (yield exists(dest)) {
             let destExists = true;
-            if (yield ioUtil.isDirectory(dest)) {
+            if (yield isDirectory(dest)) {
                 // If dest is directory copy src into dest
-                dest = path.join(dest, path.basename(source));
-                destExists = yield ioUtil.exists(dest);
+                dest = external_path_.join(dest, external_path_.basename(source));
+                destExists = yield exists(dest);
             }
             if (destExists) {
                 if (options.force == null || options.force) {
@@ -296527,8 +296527,8 @@ function mv(source_1, dest_1) {
                 }
             }
         }
-        yield mkdirP(path.dirname(dest));
-        yield ioUtil.rename(source, dest);
+        yield mkdirP(external_path_.dirname(dest));
+        yield rename(source, dest);
     });
 }
 /**
@@ -309704,6 +309704,7 @@ async function downloadCli(range) {
     // For PR builds, we need to authenticate the download
     const isPrBuild = range.toLowerCase().startsWith('pr#');
     const auth = isPrBuild && process.env.GITHUB_TOKEN ? `Bearer ${process.env.GITHUB_TOKEN}` : undefined;
+    const binDir = external_path_.join(destination, 'bin');
     let extractedPath = '';
     let zipExtractDir;
     if (!isDynamicVersion(range)) {
@@ -309711,6 +309712,7 @@ async function downloadCli(range) {
     }
     if (extractedPath !== '') {
         info(`Using cached download`);
+        await io_cp(extractedPath, binDir, { recursive: true });
     }
     else {
         const downloaded = await downloadTool(downloads[platform], undefined, auth);
@@ -309739,43 +309741,42 @@ async function downloadCli(range) {
             extractedPath = await extractZip(fileToExtract, destination);
         }
         core_debug(`Successfully extracted to ${extractedPath}`);
-    }
-    // Windows zip files have a different structure: pulumi/bin instead of pulumi
-    // const isWindowsPlatform = platform.startsWith('windows');
-    // const oldPath = isWindowsPlatform
-    //   ? path.join(destination, 'pulumi', 'bin')
-    //   : path.join(destination, 'pulumi');
-    // const newPath = path.join(destination, 'bin');
-    // await io.mv(oldPath, newPath);
-    // core.debug(`Successfully renamed ${oldPath} to ${newPath}`);
-    await rmRF(external_path_.join(destination, 'pulumi'))
-        .catch()
-        .then(() => {
-        info(`Successfully deleted left-over ${external_path_.join(destination, 'pulumi')}`);
-    });
-    if (zipExtractDir) {
-        await rmRF(zipExtractDir);
-    }
-    // For dynamic versions (dev/PR), we need to get the version from the binary we just installed
-    // For other builds, we know the version already
-    let cacheVersion = version;
-    if (isDynamicVersion(range)) {
-        // Run the binary directly from the installation directory to get its version
-        const pulumiExecutable = platform.startsWith('windows') ? 'pulumi.exe' : 'pulumi';
-        const pulumiPath = external_path_.join(destination, 'bin', pulumiExecutable);
-        const versionExec = await libs_exec_exec(pulumiPath, ['version'], true);
-        if (!versionExec.success) {
-            throw new Error(`Failed to get version from installed pulumi binary:\n${versionExec.stderr}`);
+        // Windows zip files have a different structure: pulumi/bin instead of pulumi
+        const isWindowsPlatform = platform.startsWith('windows');
+        const oldPath = isWindowsPlatform
+            ? external_path_.join(destination, 'pulumi', 'bin')
+            : external_path_.join(destination, 'pulumi');
+        await mv(oldPath, binDir);
+        core_debug(`Successfully renamed ${oldPath} to ${binDir}`);
+        await rmRF(external_path_.join(destination, 'pulumi'))
+            .catch()
+            .then(() => {
+            info(`Successfully deleted left-over ${external_path_.join(destination, 'pulumi')}`);
+        });
+        if (zipExtractDir) {
+            await rmRF(zipExtractDir);
         }
-        cacheVersion = versionExec.stdout.trim();
+        // For dynamic versions (dev/PR), we need to get the version from the binary we just installed
+        // For other builds, we know the version already
+        let cacheVersion = version;
+        if (isDynamicVersion(range)) {
+            // Run the binary directly from the installation directory to get its version
+            const pulumiExecutable = platform.startsWith('windows') ? 'pulumi.exe' : 'pulumi';
+            const pulumiPath = external_path_.join(binDir, pulumiExecutable);
+            const versionExec = await libs_exec_exec(pulumiPath, ['version'], true);
+            if (!versionExec.success) {
+                throw new Error(`Failed to get version from installed pulumi binary:\n${versionExec.stderr}`);
+            }
+            cacheVersion = versionExec.stdout.trim();
+        }
+        await cacheDir(binDir, 'pulumi', cacheVersion);
     }
-    const cachedPath = await cacheDir(external_path_.join(destination, 'bin'), 'pulumi', cacheVersion);
-    addPath(cachedPath);
+    addPath(binDir);
     // Verify the installed version
     // On Windows, we need to use the full path to the executable since core.addPath()
     // might not take effect immediately for the current process
     const pulumiExecutable = platform.startsWith('windows') ? 'pulumi.exe' : 'pulumi';
-    const pulumiFullPath = external_path_.join(cachedPath, pulumiExecutable);
+    const pulumiFullPath = external_path_.join(binDir, pulumiExecutable);
     const versionExec = await libs_exec_exec(pulumiFullPath, ['version'], true);
     const installedVersion = versionExec.stdout.trim();
     core_debug(`Running pulumi version returned: ${installedVersion}`);
